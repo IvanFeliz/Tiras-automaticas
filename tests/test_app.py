@@ -260,3 +260,15 @@ def test_logo_en_el_encabezado(ventana):
     root, _ = ventana
     app = root.app
     assert app.logo_cabecera.width() == 44 and app.logo_cabecera.height() == 44
+
+
+def test_modo_express_en_la_ventana(ventana_cuentas):
+    root, _ = ventana_cuentas
+    app = root.app
+    app.var_modo.set("express")
+    app._cambio_ritmo()
+    assert "Express" in app.var_aviso.get() and "20 segundos" in app.var_aviso.get()
+    assert all(str(c["state"]) == "disabled" for c in app.cajas_espera)
+    app.var_modo.set("automatico")
+    app._cambio_ritmo()
+    assert all(str(c["state"]) != "disabled" for c in app.cajas_espera)

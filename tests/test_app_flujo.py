@@ -60,6 +60,11 @@ class FBFalso:
     def captura(self, nombre):
         return Path("c.png")
 
+    def guardar_evidencia(self, ruta):
+        Path(ruta).parent.mkdir(parents=True, exist_ok=True)
+        Path(ruta).write_bytes(b"png")
+        return True
+
     def cerrar(self):
         self.cerrado = True
 
@@ -177,3 +182,19 @@ def test_cerrar_el_programa_mientras_publica(ventana):
     app._al_cerrar()  # askyesno ya contesta que sí
     assert time.monotonic() - t0 < 5, "cerrar tardó demasiado"
     assert fb.cerrado and not app.trabajador.is_alive()
+
+
+
+def test_express_publica_y_guarda_evidencias(ventana):
+    root, datos = ventana
+    app = root.app
+    app.var_modo.set("express")
+    app._cambio_ritmo()
+    fb = FBFalso()
+    app.trabajador._navegador = lambda: fb
+    app._empezar()
+    assert _bombear(root, lambda: not app.corriendo, 30), app.var_estado.get()
+    assert len(fb.publicadas) == 12 and getattr(fb, "rapido", False) is True
+    capturas = list((datos / "evidencias").rglob("*.png"))
+    assert len(capturas) == 12
+    assert {c.parent.name for c in capturas} == {"1.lunes - TIRA 1"}

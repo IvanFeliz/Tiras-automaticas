@@ -161,9 +161,10 @@ class Trabajador(threading.Thread):
               cuenta_principal: str = "") -> None:
         fb = self._inicio()
         self._cambiar(fb, cuenta)
+        fb.rapido = bool(ritmo and ritmo.express)
         r = ejecutar_tira(tira, dia, nombre, fb, self.ui, controles, ruta or self.datos / "grupos.txt",
                           Historial(self.datos / "historial.csv", cuenta_principal), minutos,
-                          cuenta=cuenta, ritmo=ritmo)
+                          cuenta=cuenta, ritmo=ritmo, evidencias=self.datos / "evidencias")
         if r.motivo_fin == "bloqueada":
             self.cola_ui.put(("bloqueada", r.cuenta_bloqueada, r.mensaje_bloqueo, (tira, dia, nombre)))
             return
@@ -295,20 +296,23 @@ class App:
         fila.pack(fill="x")
         self.var_modo = tk.StringVar(value=self.cfg.modo)
         self.controles_ritmo: list = []
-        for texto, valor in (("👀 Con revisión", "revision"), ("⚡ Automático", "automatico")):
+        for texto, valor in (("👀 Con revisión", "revision"), ("⚡ Automático", "automatico"),
+                             ("🚀 Express", "express")):
             rb = ttk.Radiobutton(fila, text=texto, variable=self.var_modo, value=valor, command=self._cambio_ritmo,
                                  style="Panel.TRadiobutton")
-            rb.pack(side="left", padx=(0, 16))
+            rb.pack(side="left", padx=(0, 12))
             self.controles_ritmo.append(rb)
         ttk.Label(fila, text="Esperar entre", style="Panel.TLabel").pack(side="left")
         self.var_espera_min = tk.IntVar(value=self.cfg.espera_min)
         self.var_espera_max = tk.IntVar(value=self.cfg.espera_max)
+        self.cajas_espera: list = []
         for var, texto in ((self.var_espera_min, "y"), (self.var_espera_max, "minutos")):
             caja = ttk.Spinbox(fila, from_=2, to=240, width=4, textvariable=var, command=self._cambio_ritmo)
             caja.pack(side="left", padx=4)
             caja.bind("<FocusOut>", lambda e: self._cambio_ritmo())
             caja.bind("<KeyRelease>", lambda e: self._revisar_riesgo())
             self.controles_ritmo.append(caja)
+            self.cajas_espera.append(caja)
             ttk.Label(fila, text=texto, style="Panel.TLabel").pack(side="left")
         self.var_aviso = tk.StringVar()
         self.lbl_aviso = tk.Label(m, textvariable=self.var_aviso, wraplength=680, justify="left", anchor="w",
@@ -328,6 +332,7 @@ class App:
         self.btn_saltar = ttk.Button(fila, text="⏭ Saltar grupo", state="disabled",
                                      command=lambda: self.controles.saltar.set())
         self.btn_saltar.pack(side="right", padx=6)
+        ttk.Button(fila, text="📸 Evidencias", command=self._abrir_evidencias).pack(side="right", padx=(0, 6))
         self.var_progreso = tk.StringVar(value="Todavía no empieza.")
         ttk.Label(p, textvariable=self.var_progreso, style="Grande.Panel.TLabel", wraplength=680,
                   justify="left").pack(anchor="w")
@@ -384,6 +389,7 @@ class App:
         fila.pack(fill="x")
         ttk.Button(fila, text="📂 Abrir carpeta de datos", command=self._abrir_datos).pack(side="left")
         ttk.Button(fila, text="📊 Abrir historial (Excel)", command=self._abrir_historial).pack(side="left", padx=8)
+        ttk.Button(fila, text="📸 Abrir evidencias", command=self._abrir_evidencias).pack(side="left")
 
         h = self._tarjeta(aju, "Guía rápida")
         for linea in ("👀  Con revisión: el programa deja todo listo y tú das clic en «Publicar» en Facebook.",
@@ -490,7 +496,17 @@ class App:
         self._guardar()
         self._revisar_riesgo()
 
+    def _actualizar_cajas(self) -> None:
+        """En Express no hay minutos de espera: las cajas se desactivan."""
+        express = self.var_modo.get() == "express"
+        for c in self.cajas_espera:
+            c.configure(state="disabled" if (express or self.corriendo) else "normal")
+
     def _revisar_riesgo(self) -> None:
+        self._actualizar_cajas()
+        if self.var_modo.get() == "express":
+            self._mostrar_aviso("rojo", "🚀 Express: una publicación cada 20 segundos. Riesgo muy alto de bloqueo.")
+            return
         if self.var_modo.get() != "automatico":
             self._mostrar_aviso("", "")
             return
@@ -617,6 +633,11 @@ class App:
         self.var_estado.set("Abriendo el navegador…")
         self.trabajador.comandos.put(("grupos", self.cuenta, self.ruta_grupos))
 
+    def _abrir_evidencias(self) -> None:
+        ruta = self.datos / "evidencias"
+        ruta.mkdir(exist_ok=True)
+        self._abrir(ruta)
+
     def _abrir_historial(self) -> None:
         ruta = self.datos / "historial.csv"
         if not ruta.exists():
@@ -655,6 +676,14 @@ class App:
                 return
         self._guardar_minutos()
         self._cambio_ritmo()
+        if self.cfg.modo == "express":
+            quien = f"«{self.cuenta}»" if self.cuenta else "la cuenta"
+            if not messagebox.askyesno(
+                    TITULO, f"🚀 Modo Express: el programa va a publicar SOLO con {quien}, una publicación cada "
+                            "20 segundos, sin esperas.\n\n⛔ Publicar tan rápido es lo que Facebook detecta como "
+                            "spam: el riesgo de que bloquee la cuenta es MUY ALTO. El programa se detiene si ve "
+                            "señales de bloqueo.\n\n¿Empezar de todos modos?"):
+                return
         if self.cfg.modo == "automatico":
             quien = f"«{self.cuenta}»" if self.cuenta else "la cuenta"
             if not messagebox.askyesno(
@@ -686,6 +715,7 @@ class App:
         self.combo_cuenta.configure(state="disabled" if corriendo else "readonly")
         for w in self.controles_ritmo:
             w.configure(state="disabled" if corriendo else "normal")
+        self._actualizar_cajas()
         for w in (self.combo_dia, self.combo_tira):
             w.configure(state="disabled" if corriendo else "readonly")
         self._actualizar_botones()
