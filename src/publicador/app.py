@@ -1,11 +1,13 @@
 """Ventana principal (Tkinter) y el hilo de trabajo que controla el navegador."""
 from __future__ import annotations
 
+import gc
 import os
 import queue
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import tkinter as tk
 from datetime import date, datetime
@@ -195,6 +197,12 @@ class App:
         self.cerrando = False
         self.controles = Controles()
         self._responder_pendiente = None  # función para contestar el aviso abierto, si hay uno
+
+        # Tkinter solo acepta que lo toque el hilo de la ventana. La limpieza automática de memoria de Python
+        # puede ocurrir en cualquier hilo (por ejemplo, el del navegador) y tronar al liberar restos de la
+        # ventana; por eso se apaga y la ventana la hace cada pocos segundos (ver _procesar_cola).
+        gc.disable()
+        self._ultima_limpieza = time.monotonic()
 
         self.cola_ui: queue.Queue = queue.Queue()
         self.trabajador = Trabajador(self.datos, UITk(self.cola_ui), self.cola_ui)
@@ -741,6 +749,9 @@ class App:
             if self.corriendo and not self.trabajador.is_alive():
                 self._marcar_corriendo(False)
         finally:
+            if time.monotonic() - self._ultima_limpieza > 5:
+                self._ultima_limpieza = time.monotonic()
+                gc.collect()
             if not self.cerrando:
                 self.root.after(100, self._procesar_cola)
 

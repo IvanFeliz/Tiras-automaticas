@@ -272,3 +272,19 @@ def test_modo_express_en_la_ventana(ventana_cuentas):
     app.var_modo.set("automatico")
     app._cambio_ritmo()
     assert all(str(c["state"]) != "disabled" for c in app.cajas_espera)
+
+
+def test_limpieza_de_memoria_solo_en_la_ventana(ventana):
+    import gc
+    root, _ = ventana
+    app = root.app
+    assert not gc.isenabled()  # nunca automática: podría tocarle al hilo del navegador
+    llamadas = []
+    original = gc.collect
+    gc.collect = lambda *a: llamadas.append(1) or 0
+    try:
+        app._ultima_limpieza = 0
+        app._procesar_cola()
+    finally:
+        gc.collect = original
+    assert llamadas
