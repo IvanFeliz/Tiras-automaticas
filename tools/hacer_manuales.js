@@ -109,7 +109,7 @@ const usuario = [
   salto(),
   new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("Contenido")] }),
   ...["1. ¿Qué hace el programa?", "2. Instalarlo", "3. La pantalla", "4. La primera vez", "5. Publicar una tira",
-      "6. Los dos modos de publicar", "7. Los avisos", "8. Si algo sale mal", "9. Cómo deben estar las carpetas",
+      "6. Los modos de publicar", "7. Los avisos", "8. Si algo sale mal", "9. Cómo deben estar las carpetas",
       "10. Actualizar a una versión nueva"].map((t) => new Paragraph({ children: [new TextRun({ text: t, size: 24 })],
       spacing: { after: 100 }, indent: { left: 360 } })),
   salto(),
@@ -141,7 +141,7 @@ const usuario = [
     ["👤 **Cuentas y grupos**", "Leer las cuentas de Facebook y los grupos de cada cuenta. Se usa de vez en cuando."],
     ["⚙️ **Ajustes**", "Carpeta de las tiras, tiempo para repetir grupos, abrir el historial y guía rápida."],
   ], [2800, 6560]),
-  ...captura("v6_publicar.png", "Pestaña Publicar"),
+  ...captura("v7_publicar.png", "Pestaña Publicar"),
 
   H1("4. La primera vez"),
   H2("4.1 Escoger la carpeta de las tiras"),
@@ -163,7 +163,7 @@ const usuario = [
     "Ve a **👤 Cuentas y grupos** y da clic en **🔄 Actualizar grupos**. El programa recorre «Tus grupos» de esa cuenta (tarda un par de minutos).",
     "Repite con cada cuenta que vayas a usar.",
   ]),
-  ...captura("v6_cuentas.png", "Pestaña Cuentas y grupos"),
+  ...captura("v7_cuentas.png", "Pestaña Cuentas y grupos"),
 
   H1("5. Publicar una tira"),
   P("En la pestaña **📢 Publicar**, sigue los pasos de arriba hacia abajo:"),
@@ -173,15 +173,16 @@ const usuario = [
     ["③ ¿Cómo publico?", "**👀 Con revisión** o **⚡ Automático**, y los minutos de espera entre publicaciones."],
     ["④ ¡A publicar!", "Da clic en **▶ EMPEZAR**. La barra muestra el avance (por ejemplo 4 de 12), el grupo actual y la cuenta regresiva."],
   ], [3000, 6360]),
-  ...captura("v6_corriendo.png", "Mientras publica: barra de progreso, grupo actual y cuenta regresiva"),
+  ...captura("v7_corriendo.png", "Mientras publica: barra de progreso, grupo actual y cuenta regresiva"),
   H2("Botones mientras publica"),
   V("**⏭ Saltar grupo**: no publica en ese grupo, lo deja de usar con esa cuenta y prueba otro."),
   V("**⏹ Detener**: para todo. Lo publicado queda guardado. Si vuelves a abrir la misma tira el mismo día, te ofrece seguir con las que faltan **sin repetir** las que ya salieron."),
 
-  H1("6. Los dos modos de publicar"),
+  H1("6. Los modos de publicar"),
   tabla(["Modo", "Cómo funciona", "Cuándo usarlo"], [
     ["👀 **Con revisión**", "El programa deja todo listo en Facebook y **tú das clic en «Publicar»**. Detecta solo que ya publicaste y pasa al siguiente.", "Para probar una cuenta o tira nueva, o si quieres revisar cada anuncio."],
     ["⚡ **Automático**", "El programa **publica solo**. Antes de cada clic hace una pausa corta al azar y entre una publicación y otra espera los minutos que pusiste (mínimo 2).", "Para el día a día, cuando ya probaste que todo sale bien."],
+    ["🚀 **Express**", "Publica **una cada 20 segundos, sin esperas** (una tira en unos 4 minutos). Revisa la cuenta una vez al empezar y usa solo fotos de ubicación.", "Solo cuando haya prisa. **Riesgo muy alto de bloqueo.**"],
   ], [2000, 4360, 3000]),
   espacio(),
   recuadro("Recomendación para cuidar las cuentas", [
@@ -190,10 +191,18 @@ const usuario = [
     "• Prueba cada cuenta nueva primero **Con revisión** con 1 o 2 publicaciones.",
   ], VERDE),
 
+  recuadro("🚀 Sobre el modo Express", [
+    "Publicar tan rápido es justo lo que Facebook detecta como spam. Antes de empezar, el programa pide confirmación.",
+    "Si Facebook frena la cuenta, el programa **se detiene solo** igual que en los otros modos.",
+  ], ROJO),
+  H2("📸 Evidencias para el jefe"),
+  P("Después de **cada publicación**, en cualquier modo, el programa guarda una **captura del grupo** como evidencia. Se abren con el botón **📸 Evidencias** (en el paso ④ o en Ajustes)."),
+  P("Quedan ordenadas por fecha y tira, por ejemplo: **evidencias\\2026-11-30\\2 MARTES - TIRA 8\\03 - Compra Venta Iguala - 10-42-15.png** (número de anuncio, grupo y hora)."),
+
   H1("7. Los avisos"),
   tabla(["Aviso", "Qué significa", "Qué hacer"], [
     ["🟡 Amarillo", "Cuidado: el riesgo de bloqueo va subiendo (ritmo rápido, la cuenta lleva 24 o 48 publicaciones hoy, o hay errores seguidos).", "Considera bajar el ritmo o seguir más tarde."],
-    ["🔴 Rojo", "Peligro: ritmo muy rápido (3 minutos o menos) o una cuenta que ya tuvo un bloqueo hoy.", "Baja el ritmo o usa otra cuenta."],
+    ["🔴 Rojo", "Peligro: ritmo muy rápido (3 minutos o menos), modo Express, o una cuenta que ya tuvo un bloqueo hoy.", "Baja el ritmo o usa otra cuenta."],
     ["⛔ Bloqueo", "Facebook bloqueó la cuenta o pidió verificación. La tira se detiene sola.", "El programa te ofrece **seguir con otra cuenta** (sin repetir anuncios). Revisa la cuenta bloqueada en Facebook."],
   ], [1700, 4260, 3400], [AMARILLO, ROJO, ROJO]),
 
@@ -249,7 +258,7 @@ const rapida = [
   ...pasos([
     "**① Cuenta**: con cuál publicas (perfil o Página).",
     "**② Tira**: día y tira. Debe salir ✅ verde.",
-    "**③ Modo**: 👀 Con revisión (tú das clic) o ⚡ Automático (publica solo; recomendado 5 a 10 minutos).",
+    "**③ Modo**: 👀 Con revisión (tú das clic), ⚡ Automático (publica solo; recomendado 5 a 10 minutos) o 🚀 Express (cada 20 segundos; riesgo muy alto).",
     "**④ ▶ EMPEZAR**. Para parar: **⏹ Detener** (lo publicado se guarda; después sigue sin repetir).",
   ]),
   H2("Avisos"),
@@ -262,6 +271,7 @@ const rapida = [
   recuadro("Consejos", [
     "• Prueba cada cuenta nueva **Con revisión** con 1 o 2 publicaciones.",
     "• Reparte las tiras a lo largo del día.",
+    "• Las capturas para el jefe se guardan solas: botón **📸 Evidencias**.",
     `• Versión nueva: borra la carpeta vieja y baja la nueva de ${LINK}`,
   ], AZUL_CLARO),
 ];
@@ -289,6 +299,7 @@ const tecnico = [
     ["historial.csv", "Todo lo publicado: fecha, día, tira, número, título, grupo, link, archivo de ubicación, resultado y cuenta."],
     ["navegador\\", "Perfil del navegador con la **sesión de Facebook**. **No compartir esta carpeta.**"],
     ["capturas\\", "Capturas de pantalla de errores y bloqueos."],
+    ["evidencias\\", "Captura de **cada publicación**: <fecha>\\<día> - <tira>\\NN - <grupo> - HH-MM-SS.png."],
     ["errores.log", "Detalle técnico de errores inesperados."],
     ["*.bak", "Respaldo automático de grupos e historial antes de reescribirlos."],
   ], [3000, 6360]),
@@ -308,6 +319,8 @@ const tecnico = [
     ["Reanudar", "Las publicaciones ya hechas hoy de una tira (con cualquier cuenta) se omiten al volver a empezarla."],
     ["Cuenta correcta", "Antes de cada publicación confirma la cuenta activa en el menú de Facebook; si no puede, se detiene."],
     ["Automático", "Pausa de 5 a 15 s antes del clic; espera al azar entre el mínimo y máximo de minutos; límite de 3 minutos esperando el resultado."],
+    ["Express", "Sin pausas ni esperas; ritmo de 20 s por publicación; cuenta confirmada una vez por tira; solo fotos de ubicación (video si no hay fotos); confirmaciones más cortas."],
+    ["Evidencias", "Después de cada publicación confirmada se guarda una captura; si falla, la tira sigue."],
     ["Bloqueo", "Si detecta textos de bloqueo o verificación (o la página /checkpoint) se detiene, guarda captura y anota «bloqueo»."],
     ["Errores seguidos", "Aviso a los 3; a los 5 se pausa y pregunta."],
   ], [2200, 7160]),

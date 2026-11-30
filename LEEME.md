@@ -70,6 +70,18 @@ Necesitas **Google Chrome** o **Microsoft Edge** (Edge ya viene con Windows).
   mensaje, y te ofrece **seguir la tira con otra cuenta**. Lo ya publicado no se repite.
 - Recomendación: prueba primero cada cuenta nueva en **Con revisión** con 1 o 2 publicaciones.
 
+## Modo Express 🚀
+
+- Publica **una cada 20 segundos, sin esperas** (una tira de 12 en unos 4 minutos).
+- Revisa la cuenta una vez al empezar y usa solo fotos de ubicación (no el video), para ir rápido.
+- ⛔ **Riesgo muy alto de bloqueo**: publicar tan rápido es lo que Facebook detecta como spam. El programa pide
+  confirmación antes de empezar y se detiene si ve señales de bloqueo.
+
+## Evidencias 📸
+
+Después de cada publicación el programa guarda una captura del grupo, en todos los modos:
+`evidencias\<fecha>\<día> - <tira>\NN - <grupo> - HH-MM-SS.png`. Se abren con el botón **📸 Evidencias**.
+
 ## Archivos de datos
 
 Con **Abrir carpeta de datos** ves:
