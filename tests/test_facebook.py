@@ -277,3 +277,22 @@ def test_asegurar_cuenta(fb):
     fb.pausa_cambio_s = 0.2
     fb.asegurar_cuenta("Gigabyte Sucursal Centro")
     assert fb.cuenta_actual() == "Gigabyte Sucursal Centro"
+
+
+def test_guardar_evidencia(fb, tmp_path):
+    fb.preparar_publicacion((DATOS / "grupo_falso.html").as_uri(), TEXTO, _archivos(tmp_path))
+    fb.publicar()
+    assert fb.esperar_resultado(Controles()) == "publicado"
+    ruta = tmp_path / "ev" / "2026-11-30" / "1.lunes - TIRA 1" / "01 - G - 10-00-00.png"
+    assert fb.guardar_evidencia(ruta) is True
+    assert ruta.exists() and ruta.read_bytes().startswith(b"\x89PNG")
+
+
+def test_modo_rapido_confirma_mas_rapido(fb, tmp_path):
+    import time as _t
+    fb.rapido = True
+    fb.preparar_publicacion((DATOS / "grupo_falso.html").as_uri(), TEXTO, _archivos(tmp_path))
+    fb.publicar()
+    t0 = _t.monotonic()
+    assert fb.esperar_resultado(Controles()) == "publicado"
+    assert _t.monotonic() - t0 < 3.5  # normal: 1.5 s de cierre + 3.5 s de revisar avisos

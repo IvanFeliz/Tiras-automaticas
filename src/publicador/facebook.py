@@ -104,6 +104,7 @@ class Facebook:
         self.pausa_scroll_s = 2.0
         self.url_inicio = URL_INICIO
         self.pausa_cambio_s = 4.0
+        self.rapido = False  # modo Express: confirmaciones más cortas
         self._pw = None
         self._ctx = None
         self.pagina = None
@@ -303,7 +304,7 @@ class Facebook:
                 entrada.first.set_input_files(rutas)
         # Se espera a que terminen de subir (sobre todo el video). Si tarda más, se deja así:
         # Facebook no deja dar clic en Publicar hasta que termine.
-        time.sleep(1)
+        time.sleep(0.3 if self.rapido else 1)
         limite = time.monotonic() + self.timeout_subida_s
         while self._barras_visibles() > 0 and time.monotonic() < limite:
             time.sleep(0.5)
@@ -338,7 +339,7 @@ class Facebook:
 
     def _sigue_cerrado(self) -> bool:
         """Confirma que el compositor sigue cerrado un momento (no fue solo un cambio de vista)."""
-        limite = time.monotonic() + ESPERA_CIERRE_S
+        limite = time.monotonic() + (0.5 if self.rapido else ESPERA_CIERRE_S)
         while time.monotonic() < limite:
             if self._dialogo_abierto():
                 return False
@@ -384,7 +385,7 @@ class Facebook:
 
     def _hay_aviso_de_error(self) -> bool:
         """Después de publicar, Facebook puede mostrar un aviso de error: se espera un momento a verlo."""
-        limite = time.monotonic() + ESPERA_AVISO_S
+        limite = time.monotonic() + (1.5 if self.rapido else ESPERA_AVISO_S)
         while time.monotonic() < limite:
             try:
                 for texto in self._textos_de_avisos():
@@ -539,3 +540,16 @@ class Facebook:
         time.sleep(self.pausa_cambio_s)
         if self.cuenta_actual() != nombre:
             raise ErrorFacebook(f"No se pudo cambiar a la cuenta «{nombre}».")
+
+    # --- evidencias --------------------------------------------------------------------
+    def guardar_evidencia(self, ruta: Path) -> bool:
+        """Captura de la página del grupo después de publicar (evidencia para el jefe)."""
+        try:
+            Path(ruta).parent.mkdir(parents=True, exist_ok=True)
+            self.pagina.wait_for_timeout(700 if self.rapido else 1500)  # que aparezca la publicación
+            self.pagina.screenshot(path=str(ruta))
+            return Path(ruta).exists()
+        except Exception:
+            if self.cerrado:
+                raise NavegadorCerrado()
+            return False
