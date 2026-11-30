@@ -538,3 +538,123 @@ def test_detener_justo_antes_de_preparar_no_abre_el_grupo(entorno):
     fb = FakeFB()
     r = _correr(tira, rg, h, fb, UIDetieneAlPreparar(), c)
     assert r.motivo_fin == "detenida" and fb.preparadas == []
+
+
+# --- Modo Express y evidencias ------------------------------------------------------------
+from publicador.sesion import ruta_evidencia  # noqa: E402
+
+EXPRESS = Ritmo(modo="express", espera_min=2, espera_max=2)
+
+
+class RelojLento:
+    """Avanza 1 s por consulta; dormir() también avanza el reloj."""
+
+    def __init__(self):
+        self.t = HOY
+        self.esperas = []
+
+    def __call__(self):
+        self.t += timedelta(seconds=1)
+        return self.t
+
+    def dormir(self, s):
+        self.esperas.append(s)
+        self.t += timedelta(seconds=s)
+
+
+def _express(tira, rg, h, fb, ui=None, controles=None, reloj=None, evidencias=None, dormir=None, ritmo=EXPRESS):
+    reloj = reloj or RelojLento()
+    r = ejecutar_tira(tira, "1.lunes", "TIRA 1", fb, ui or FakeUI(), controles or Controles(), rg, h, 60,
+                      ahora=reloj, rng=random.Random(0), cuenta="Suc", ritmo=ritmo,
+                      dormir=dormir or reloj.dormir, evidencias=evidencias)
+    return r, reloj
+
+
+def test_express_sin_esperas_largas(entorno):
+    tira, rg, h = entorno(n_pubs=3)
+    fb, ui = FakeFB(), FakeUI()
+    r, reloj = _express(tira, rg, h, fb, ui)
+    assert r.publicadas == 3 and fb.publicaciones_auto == 3
+    assert sum(reloj.esperas) <= 2 * 20
+    assert ui.preguntas == []
+
+
+def test_express_revisa_cuenta_una_vez(entorno):
+    tira, rg, h = entorno(n_pubs=3)
+    fb = FakeFB()
+    _express(tira, rg, h, fb)
+    assert fb.cuentas_revisadas == ["Suc"]
+
+
+def test_express_usa_solo_fotos(entorno):
+    tira, rg, h = entorno(n_pubs=6)
+    fb = FakeFB()
+    _express(tira, rg, h, fb)
+    assert all(p[2][1].suffix != ".mp4" for p in fb.preparadas)
+
+
+def test_express_solo_video_usa_video(entorno, tmp_path):
+    tira, rg, h = entorno(n_pubs=2)
+    tira.ubicaciones = [tmp_path / "0.SOLO.mp4"]
+    fb = FakeFB()
+    r, _ = _express(tira, rg, h, fb)
+    assert r.publicadas == 2 and all(p[2][1].name == "0.SOLO.mp4" for p in fb.preparadas)
+
+
+def test_express_detener_en_cadencia(entorno):
+    tira, rg, h = entorno(n_pubs=3)
+    fb, c, reloj = FakeFB(), Controles(), RelojLento()
+
+    def dormir(s):
+        reloj.dormir(s)
+        if fb.publicaciones_auto == 1:
+            c.detener.set()
+    r, _ = _express(tira, rg, h, fb, controles=c, reloj=reloj, dormir=dormir)
+    assert (r.publicadas, r.motivo_fin) == (1, "detenida")
+
+
+def test_express_publicacion_lenta_no_espera(entorno):
+    tira, rg, h = entorno(n_pubs=3)
+    esperas = []
+    r = ejecutar_tira(tira, "1.lunes", "TIRA 1", FakeFB(), FakeUI(), Controles(), rg, h, 60, ahora=Reloj(),
+                      rng=random.Random(0), cuenta="Suc", ritmo=EXPRESS, dormir=esperas.append)
+    assert r.publicadas == 3 and sum(esperas) == 0  # cada consulta del reloj ya avanza 30 s
+
+
+class FBConEvidencia(FakeFB):
+    def __init__(self, *a, falla=False, **k):
+        super().__init__(*a, **k)
+        self.evidencias, self.falla = [], falla
+
+    def guardar_evidencia(self, ruta):
+        if self.falla:
+            raise OSError("disco lleno")
+        self.evidencias.append(ruta)
+        return True
+
+
+def test_evidencia_por_publicacion(entorno, tmp_path):
+    tira, rg, h = entorno(n_pubs=2)
+    fb = FBConEvidencia()
+    _correr_ev = ejecutar_tira(tira, "1.lunes", "TIRA 1", fb, FakeUI(), Controles(), rg, h, 60, ahora=Reloj(),
+                               rng=random.Random(0), evidencias=tmp_path / "ev")
+    assert _correr_ev.publicadas == 2 and len(fb.evidencias) == 2
+    e = fb.evidencias[0]
+    assert e.parent == tmp_path / "ev" / "2026-11-09" / "1.lunes - TIRA 1"
+    assert e.name.startswith("01 - G") and e.suffix == ".png"
+
+
+def test_evidencia_falla_no_detiene(entorno, tmp_path):
+    tira, rg, h = entorno(n_pubs=2)
+    fb, ui = FBConEvidencia(falla=True), FakeUI()
+    r = ejecutar_tira(tira, "1.lunes", "TIRA 1", fb, ui, Controles(), rg, h, 60, ahora=Reloj(),
+                      rng=random.Random(0), evidencias=tmp_path / "ev")
+    assert r.publicadas == 2 and r.motivo_fin == "terminada"
+    assert any("evidencia" in e for e in ui.estados)
+
+
+def test_ruta_evidencia_limpia_nombres(tmp_path):
+    r = ruta_evidencia(tmp_path, datetime(2026, 11, 30, 10, 42, 15), "2 MARTES", "TIRA 8", 3,
+                       'Compra/Venta: ¿Iguala? "ya" 📱')
+    assert r.parent == tmp_path / "2026-11-30" / "2 MARTES - TIRA 8"
+    assert r.name == "03 - Compra_Venta_ ¿Iguala_ _ya_ 📱 - 10-42-15.png"

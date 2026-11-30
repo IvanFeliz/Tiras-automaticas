@@ -71,13 +71,22 @@ class UIProto(Protocol):
 
 @dataclass
 class Ritmo:
-    modo: str = "revision"  # revision | automatico
+    modo: str = "revision"  # revision | automatico | express
     espera_min: int = 5  # minutos entre publicaciones (automático)
     espera_max: int = 10
 
     @property
     def automatico(self) -> bool:
         return self.modo == "automatico"
+
+    @property
+    def express(self) -> bool:
+        return self.modo == "express"
+
+    @property
+    def publica_solo(self) -> bool:
+        """El programa da el clic en «Publicar» (automático o express)."""
+        return self.modo in ("automatico", "express")
 
 
 @dataclass
@@ -100,6 +109,22 @@ ERRORES_SEGUIDOS_AVISO = 3
 ERRORES_SEGUIDOS_PAUSA = 5
 
 
+CADENCIA_EXPRESS_S = 20  # segundos por publicación en Express
+EXT_FOTO = {".jpg", ".jpeg", ".png", ".webp"}
+_INVALIDOS_WINDOWS = '<>:"/\\|?*'
+
+
+def _limpiar_nombre(texto: str, largo: int = 80) -> str:
+    limpio = "".join("_" if c in _INVALIDOS_WINDOWS or ord(c) < 32 else c for c in texto)
+    return limpio.strip(" .")[:largo].strip(" .") or "sin nombre"
+
+
+def ruta_evidencia(base: Path, momento: datetime, dia: str, tira: str, numero: int, grupo: str) -> Path:
+    """evidencias/<fecha>/<día> - <tira>/NN - <grupo> - HH-MM-SS.png (nombres válidos en Windows)."""
+    carpeta = Path(base) / momento.strftime("%Y-%m-%d") / _limpiar_nombre(f"{dia} - {tira}")
+    return carpeta / f"{numero:02d} - {_limpiar_nombre(grupo)} - {momento:%H-%M-%S}.png"
+
+
 def _mmss(segundos: float) -> str:
     s = max(0, int(round(segundos)))
     return f"{s // 60}:{s % 60:02d}"
@@ -109,7 +134,7 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
                   controles: Controles, ruta_grupos: Path, historial: Historial, minutos: int,
                   ahora: Callable[[], datetime] = datetime.now, rng: random.Random | None = None,
                   cuenta: str = "", ritmo: Ritmo | None = None,
-                  dormir: Callable[[float], None] = time.sleep) -> Resultado:
+                  dormir: Callable[[float], None] = time.sleep, evidencias: Path | None = None) -> Resultado:
     rng = rng or random.Random()
     ritmo = ritmo or Ritmo()
     hoy = ahora().date()
@@ -187,6 +212,22 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
             restante -= paso
         return not controles.detener.is_set()
 
+    def evidencia(pub: Publicacion, grupo: Grupo) -> None:
+        """Captura de la publicación para el jefe. Si falla, la tira sigue."""
+        if evidencias is None:
+            return
+        try:
+            ok = fb.guardar_evidencia(ruta_evidencia(evidencias, ahora(), dia, nombre_tira, pub.numero, grupo.nombre))
+        except Exception:
+            ok = False
+        if not ok:
+            ui.estado(f"No se pudo guardar la evidencia de «{grupo.nombre}»; se sigue con la tira.")
+
+    fotos = [u for u in tira.ubicaciones if u.suffix.lower() in EXT_FOTO]
+    ubicaciones = fotos if (ritmo.express and fotos) else tira.ubicaciones
+    cuenta_confirmada = False
+    inicio_anterior: datetime | None = None
+
     def publicada_ok() -> None:
         nonlocal publicadas, errores_seguidos
         publicadas += 1
@@ -201,9 +242,16 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
             espera = rng.uniform(ritmo.espera_min, ritmo.espera_max) * 60
             if not esperar(espera, contar=True):
                 return fin("detenida")
+        if orden > 0 and ritmo.express and inicio_anterior is not None:
+            # Ritmo parejo: lo que falte para completar 20 s desde que empezó la anterior.
+            falta = CADENCIA_EXPRESS_S - (ahora() - inicio_anterior).total_seconds()
+            if falta > 0 and not esperar(falta, contar=True):
+                return fin("detenida")
+        inicio_anterior = ahora()
         controles.saltar.clear()
         grupo: Grupo | None = None
-        cuenta_confirmada = False
+        if not ritmo.express:
+            cuenta_confirmada = False  # en Express la cuenta se confirma una vez por tira
         while True:
             if controles.detener.is_set():
                 return fin("detenida")
@@ -238,7 +286,7 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
             if controles.detener.is_set():
                 return fin("detenida")
 
-            ubicacion = rng.choice(tira.ubicaciones)
+            ubicacion = rng.choice(ubicaciones)
             try:
                 fb.preparar_publicacion(grupo.link, pub.texto, [pub.imagen, ubicacion])
             except CuentaBloqueada as e:
@@ -253,7 +301,7 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
             except GrupoSinPermiso as e:
                 registrar(pub, grupo, ubicacion, "error")
                 fb.cerrar_compositor()
-                if ritmo.automatico:
+                if ritmo.publica_solo:
                     ignorar(grupo, "sin permiso")
                     ui.estado(f"«{grupo.nombre}» no deja publicar a «{nombre_cuenta}» ({e}); "
                               "se ignora en esta cuenta y se usa otro grupo.")
@@ -272,7 +320,7 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
             except ErrorFacebook as e:
                 ruta = fb.captura(f"error_{nombre_tira}_{pub.numero}")
                 registrar(pub, grupo, ubicacion, "error")
-                if ritmo.automatico:
+                if ritmo.publica_solo:
                     fb.cerrar_compositor()
                     ui.estado(f"No se pudo preparar en «{grupo.nombre}» ({e}). Se prueba otro grupo.")
                     saltadas += 1
@@ -293,11 +341,12 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
                 continue
 
             espera_resultado = controles
-            if ritmo.automatico:
-                ui.estado(f"Revisando antes de publicar en «{grupo.nombre}»…")
-                if not esperar(rng.uniform(*PAUSA_REVISION_S), contar=False):
-                    fb.cerrar_compositor()
-                    return fin("detenida")
+            if ritmo.publica_solo:
+                if ritmo.automatico:
+                    ui.estado(f"Revisando antes de publicar en «{grupo.nombre}»…")
+                    if not esperar(rng.uniform(*PAUSA_REVISION_S), contar=False):
+                        fb.cerrar_compositor()
+                        return fin("detenida")
                 try:
                     clic = fb.publicar(controles)
                 except CuentaBloqueada as e:
@@ -337,6 +386,7 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
             if res == "publicado":
                 registrar(pub, grupo, ubicacion, "publicado")
                 publicada_ok()
+                evidencia(pub, grupo)
                 break
             if res == "detener":
                 fb.cerrar_compositor()
@@ -351,7 +401,7 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
                 break
             if res == "fallo":
                 registrar(pub, grupo, ubicacion, "error")
-                if ritmo.automatico:
+                if ritmo.publica_solo:
                     # Si en realidad sí salió, así no se repite el anuncio en otro grupo.
                     ui.estado(f"Facebook mostró un error al publicar en «{grupo.nombre}». "
                               "Se sigue con la siguiente publicación.")
@@ -366,6 +416,7 @@ def ejecutar_tira(tira: Tira, dia: str, nombre_tira: str, fb: NavegadorProto, ui
                 if resp == SI_SE_PUBLICO:
                     registrar(pub, grupo, ubicacion, "publicado")
                     publicada_ok()
+                    evidencia(pub, grupo)
                     break
                 if resp == DETENER:
                     return fin("detenida")
