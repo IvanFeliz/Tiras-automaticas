@@ -191,8 +191,9 @@ def _correr_escenario(tmp_path, semilla):
         nombre_tira = rng.choice(list(tiras))
         tira = tiras[nombre_tira]
         cuenta = rng.choice(CUENTAS)
-        auto = rng.random() < 0.5
-        ritmo = Ritmo("automatico" if auto else "revision", 2, rng.randint(2, 6))
+        modo = rng.choice(["revision", "automatico", "express"])
+        auto = modo != "revision"
+        ritmo = Ritmo(modo, 2, rng.randint(2, 6))
         controles = Controles()
         fb = FBAzar(rng, reloj, auto, cuenta, reales, p_falla)
         fb.controles = controles
